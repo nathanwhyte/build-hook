@@ -122,30 +122,8 @@ data:
     namespace = "coach"
     resources = ["deployment/credit-coach", "deployment/scrub"]
 
-    [[projects]]
-    name = "Equal Risk Portfolio Calculator"
-    slug = "equal-risk"
-
-    [projects.code]
-    url = "https://github.com/nathanwhyte/equal-risk-portfolio"
-    branch = "main"
-
-    [[projects.image]]
-    repository = "equal-risk/rails"
-    location = "Dockerfile"
-    # :test, not :release -- equal-risk/deployment/equal-risk-rails runs :test,
-    # so building :release pushed an image no deployment ever pulled.
-    tag = "test"
-
-    [[projects.image]]
-    repository = "equal-risk/math"
-    location = "api/Dockerfile"
-    # :test, matching equal-risk/deployment/equal-risk-math.
-    tag = "test"
-
-    [projects.deployments]
-    namespace = "equal-risk"
-    resources = ["deployment/equal-risk-rails", "deployment/equal-risk-math"]
+    # equal-risk-portfolio deploys from its own ci.yaml job on the homelab ARC
+    # runners (homelab arc/runner-scale-set-equal-risk-portfolio-values.yaml).
 
     [[projects]]
     name = "Portfolio"
