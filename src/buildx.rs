@@ -174,6 +174,14 @@ mod tests {
     }
 
     #[test]
+    fn test_builder_listed_node_named_builder_not_matched() {
+        // A node named exactly "builder" under another builder sits in the
+        // second column of its row, so it must not count either.
+        let ls_output = "NAME/NODE     DRIVER/ENDPOINT   STATUS\nother*        remote\n \\_ builder    \\_ tcp://buildkitd:1234   running\n";
+        assert!(!builder_listed(ls_output));
+    }
+
+    #[test]
     fn test_builder_listed_empty_output() {
         let ls_output = "";
         assert!(!builder_listed(ls_output));
