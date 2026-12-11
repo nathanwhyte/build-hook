@@ -155,10 +155,7 @@ namespace = "test-namespace"
 resources = ["deployment/test-project"]
 "#;
         let result = load_from_str(config_str);
-        assert!(
-            result.is_err(),
-            "Empty registry should return an error"
-        );
+        assert!(result.is_err(), "Empty registry should return an error");
         let err_msg = result.unwrap_err();
         assert!(
             err_msg.contains("registry"),
@@ -210,10 +207,7 @@ resources = ["deployment/test-project"]
 registry = "ghcr.io/test-org"
 "#;
         let result = load_from_str(config_str);
-        assert!(
-            result.is_err(),
-            "Malformed TOML should return an error"
-        );
+        assert!(result.is_err(), "Malformed TOML should return an error");
         let err_msg = result.unwrap_err();
         assert!(
             err_msg.contains("parse"),

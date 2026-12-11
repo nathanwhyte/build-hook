@@ -70,12 +70,12 @@ fn check_builder_exists() -> Result<bool, String> {
 /// Check if the builder is listed in the output of `docker buildx ls`.
 ///
 /// Returns true only when a line has `builder` as the first whitespace-separated
-/// token (the builder name column). The optional `*` suffix marking the current
-/// builder is tolerated.
+/// token (the builder name column), ignoring the `*` that buildx appends with no
+/// space to mark the current builder (`builder*`).
 fn builder_listed(ls_output: &str) -> bool {
     ls_output.lines().any(|line| {
         let first_token = line.split_whitespace().next().unwrap_or("");
-        first_token == BUILDER_NAME
+        first_token.trim_end_matches('*') == BUILDER_NAME
     })
 }
 
@@ -141,7 +141,9 @@ mod tests {
 
     #[test]
     fn test_builder_listed_with_star() {
-        let ls_output = "NAME        DRIVER      NODE\nbuilder *     remote      running\n";
+        // buildx marks the current builder by appending "*" with no space
+        // (lsContext.Name in commands/ls.go, v0.16.0 and later).
+        let ls_output = "NAME/NODE     DRIVER/ENDPOINT   STATUS\nbuilder*      remote\n \\_ builder0   \\_ tcp://buildkitd:1234   running\n";
         assert!(builder_listed(ls_output));
     }
 
