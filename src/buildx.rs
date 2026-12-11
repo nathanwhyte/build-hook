@@ -64,7 +64,19 @@ fn check_builder_exists() -> Result<bool, String> {
     }
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    Ok(stdout.contains(BUILDER_NAME))
+    Ok(builder_listed(&stdout))
+}
+
+/// Check if the builder is listed in the output of `docker buildx ls`.
+///
+/// Returns true only when a line has `builder` as the first whitespace-separated
+/// token (the builder name column). The optional `*` suffix marking the current
+/// builder is tolerated.
+fn builder_listed(ls_output: &str) -> bool {
+    ls_output.lines().any(|line| {
+        let first_token = line.split_whitespace().next().unwrap_or("");
+        first_token == BUILDER_NAME
+    })
 }
 
 fn use_builder() -> Result<(), String> {
@@ -115,4 +127,45 @@ fn bootstrap_builder() -> Result<(), String> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_builder_listed_exact_match() {
+        let ls_output = "NAME        DRIVER      NODE\nbuilder       remote      running\n";
+        assert!(builder_listed(ls_output));
+    }
+
+    #[test]
+    fn test_builder_listed_with_star() {
+        let ls_output = "NAME        DRIVER      NODE\nbuilder *     remote      running\n";
+        assert!(builder_listed(ls_output));
+    }
+
+    #[test]
+    fn test_builder_listed_mybuilder_not_matched() {
+        let ls_output = "NAME         DRIVER      NODE\nmybuilder    remote      running\n";
+        assert!(!builder_listed(ls_output));
+    }
+
+    #[test]
+    fn test_builder_listed_builder2_not_matched() {
+        let ls_output = "NAME         DRIVER      NODE\nbuilder2     remote      running\n";
+        assert!(!builder_listed(ls_output));
+    }
+
+    #[test]
+    fn test_builder_listed_multiple_builders() {
+        let ls_output = "NAME         DRIVER      NODE\nother        remote      running\nbuilder      remote      running\ntertiary     remote      running\n";
+        assert!(builder_listed(ls_output));
+    }
+
+    #[test]
+    fn test_builder_listed_empty_output() {
+        let ls_output = "";
+        assert!(!builder_listed(ls_output));
+    }
 }
