@@ -64,7 +64,19 @@ fn check_builder_exists() -> Result<bool, String> {
     }
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    Ok(stdout.contains(BUILDER_NAME))
+    Ok(builder_listed(&stdout))
+}
+
+/// Check if the builder is listed in the output of `docker buildx ls`.
+///
+/// Returns true only when a line has `builder` as the first whitespace-separated
+/// token (the builder name column), ignoring the `*` that buildx appends with no
+/// space to mark the current builder (`builder*`).
+fn builder_listed(ls_output: &str) -> bool {
+    ls_output.lines().any(|line| {
+        let first_token = line.split_whitespace().next().unwrap_or("");
+        first_token.trim_end_matches('*') == BUILDER_NAME
+    })
 }
 
 fn use_builder() -> Result<(), String> {
@@ -115,4 +127,63 @@ fn bootstrap_builder() -> Result<(), String> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_builder_listed_exact_match() {
+        let ls_output = "NAME        DRIVER      NODE\nbuilder       remote      running\n";
+        assert!(builder_listed(ls_output));
+    }
+
+    #[test]
+    fn test_builder_listed_with_star() {
+        // buildx marks the current builder by appending "*" with no space
+        // (lsContext.Name in commands/ls.go, v0.16.0 and later).
+        let ls_output = "NAME/NODE     DRIVER/ENDPOINT   STATUS\nbuilder*      remote\n \\_ builder0   \\_ tcp://buildkitd:1234   running\n";
+        assert!(builder_listed(ls_output));
+    }
+
+    #[test]
+    fn test_builder_listed_mybuilder_not_matched() {
+        let ls_output = "NAME         DRIVER      NODE\nmybuilder    remote      running\n";
+        assert!(!builder_listed(ls_output));
+    }
+
+    #[test]
+    fn test_builder_listed_builder2_not_matched() {
+        let ls_output = "NAME         DRIVER      NODE\nbuilder2     remote      running\n";
+        assert!(!builder_listed(ls_output));
+    }
+
+    #[test]
+    fn test_builder_listed_multiple_builders() {
+        let ls_output = "NAME         DRIVER      NODE\nother        remote      running\nbuilder      remote      running\ntertiary     remote      running\n";
+        assert!(builder_listed(ls_output));
+    }
+
+    #[test]
+    fn test_builder_listed_node_row_not_matched() {
+        // Another remote builder whose node is named builder0: the " \\_ " node
+        // row must not count as the builder row.
+        let ls_output = "NAME/NODE     DRIVER/ENDPOINT   STATUS\nother*        remote\n \\_ builder0   \\_ tcp://buildkitd:1234   running\n";
+        assert!(!builder_listed(ls_output));
+    }
+
+    #[test]
+    fn test_builder_listed_node_named_builder_not_matched() {
+        // A node named exactly "builder" under another builder sits in the
+        // second column of its row, so it must not count either.
+        let ls_output = "NAME/NODE     DRIVER/ENDPOINT   STATUS\nother*        remote\n \\_ builder    \\_ tcp://buildkitd:1234   running\n";
+        assert!(!builder_listed(ls_output));
+    }
+
+    #[test]
+    fn test_builder_listed_empty_output() {
+        let ls_output = "";
+        assert!(!builder_listed(ls_output));
+    }
 }
