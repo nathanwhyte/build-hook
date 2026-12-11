@@ -24,6 +24,7 @@ pub struct AppConfig {
 
 /// Runtime configuration parsed from `config.toml`.
 /// Used in shared application state.
+#[derive(Debug)]
 pub struct HookConfig {
     /// Application-wide configuration.
     pub app: AppConfig,
@@ -87,4 +88,190 @@ fn validate(config: &ConfigFile) -> Result<(), String> {
 fn log(config: &HookConfig) {
     tracing::info!("Configured image registry: {}", config.app.registry);
     tracing::info!("Loaded {} project(s):", config.projects.len());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn valid_config() -> String {
+        r#"
+[app]
+registry = "ghcr.io/test-org"
+
+[[projects]]
+name = "Test Project"
+slug = "test-project"
+
+[projects.code]
+url = "https://github.com/test-org/test-project"
+branch = "main"
+
+[[projects.image]]
+repository = "test-org/test-project"
+location = "Dockerfile"
+tag = "latest"
+
+[projects.deployments]
+namespace = "test-namespace"
+resources = ["deployment/test-project"]
+"#
+        .to_string()
+    }
+
+    #[test]
+    fn test_load_from_str_valid() {
+        let config_str = valid_config();
+        let result = load_from_str(&config_str);
+        assert!(result.is_ok(), "Valid config should load successfully");
+
+        let config = result.unwrap();
+        assert_eq!(config.app.registry, "ghcr.io/test-org");
+        assert_eq!(config.projects.len(), 1);
+        assert!(config.projects.contains_key("test-project"));
+    }
+
+    #[test]
+    fn test_load_from_str_empty_registry() {
+        let config_str = r#"
+[app]
+registry = ""
+
+[[projects]]
+name = "Test Project"
+slug = "test-project"
+
+[projects.code]
+url = "https://github.com/test-org/test-project"
+branch = "main"
+
+[[projects.image]]
+repository = "test-org/test-project"
+location = "Dockerfile"
+tag = "latest"
+
+[projects.deployments]
+namespace = "test-namespace"
+resources = ["deployment/test-project"]
+"#;
+        let result = load_from_str(config_str);
+        assert!(
+            result.is_err(),
+            "Empty registry should return an error"
+        );
+        let err_msg = result.unwrap_err();
+        assert!(
+            err_msg.contains("registry"),
+            "Error should mention registry, got: {}",
+            err_msg
+        );
+    }
+
+    #[test]
+    fn test_load_from_str_whitespace_registry() {
+        let config_str = r#"
+[app]
+registry = "   "
+
+[[projects]]
+name = "Test Project"
+slug = "test-project"
+
+[projects.code]
+url = "https://github.com/test-org/test-project"
+branch = "main"
+
+[[projects.image]]
+repository = "test-org/test-project"
+location = "Dockerfile"
+tag = "latest"
+
+[projects.deployments]
+namespace = "test-namespace"
+resources = ["deployment/test-project"]
+"#;
+        let result = load_from_str(config_str);
+        assert!(
+            result.is_err(),
+            "Whitespace-only registry should return an error"
+        );
+        let err_msg = result.unwrap_err();
+        assert!(
+            err_msg.contains("registry"),
+            "Error should mention registry, got: {}",
+            err_msg
+        );
+    }
+
+    #[test]
+    fn test_load_from_str_malformed_toml() {
+        let config_str = r#"
+[app
+registry = "ghcr.io/test-org"
+"#;
+        let result = load_from_str(config_str);
+        assert!(
+            result.is_err(),
+            "Malformed TOML should return an error"
+        );
+        let err_msg = result.unwrap_err();
+        assert!(
+            err_msg.contains("parse"),
+            "Error should mention parsing, got: {}",
+            err_msg
+        );
+    }
+
+    #[test]
+    fn test_load_from_str_duplicate_slugs() {
+        let config_str = r#"
+[app]
+registry = "ghcr.io/test-org"
+
+[[projects]]
+name = "Project One"
+slug = "duplicate-slug"
+
+[projects.code]
+url = "https://github.com/test-org/project-one"
+branch = "main"
+
+[[projects.image]]
+repository = "test-org/project-one"
+location = "Dockerfile"
+tag = "latest"
+
+[projects.deployments]
+namespace = "test-namespace"
+resources = ["deployment/project-one"]
+
+[[projects]]
+name = "Project Two"
+slug = "duplicate-slug"
+
+[projects.code]
+url = "https://github.com/test-org/project-two"
+branch = "main"
+
+[[projects.image]]
+repository = "test-org/project-two"
+location = "Dockerfile"
+tag = "latest"
+
+[projects.deployments]
+namespace = "test-namespace"
+resources = ["deployment/project-two"]
+"#;
+        let result = load_from_str(config_str);
+        assert!(result.is_ok(), "Config with duplicate slugs should load");
+
+        let config = result.unwrap();
+        assert_eq!(config.projects.len(), 1);
+        let project = config.projects.get("duplicate-slug").unwrap();
+        assert_eq!(
+            project.slug(),
+            "duplicate-slug",
+            "Last project should overwrite first"
+        );
+    }
 }
