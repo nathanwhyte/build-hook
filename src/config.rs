@@ -262,10 +262,11 @@ resources = ["deployment/project-two"]
         let config = result.unwrap();
         assert_eq!(config.projects.len(), 1);
         let project = config.projects.get("duplicate-slug").unwrap();
-        assert_eq!(
-            project.slug(),
-            "duplicate-slug",
-            "Last project should overwrite first"
+        // Fields are private to the project module; Debug shows which entry survived.
+        let shown = format!("{project:?}");
+        assert!(
+            shown.contains("Project Two") && !shown.contains("Project One"),
+            "Last project should overwrite first: {shown}"
         );
     }
 }
